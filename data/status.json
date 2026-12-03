@@ -1,0 +1,28 @@
+{
+ "cert_days": 55,
+ "checked_at": "2026-12-03T11:08:18Z",
+ "components": [
+  {
+   "code": 200,
+   "id": "panel",
+   "ms": 531,
+   "name": "Panel girişi",
+   "status": "up"
+  },
+  {
+   "code": 200,
+   "id": "randevu",
+   "ms": 556,
+   "name": "Online randevu",
+   "status": "up"
+  },
+  {
+   "code": 200,
+   "id": "portal",
+   "ms": 579,
+   "name": "Hasta portalı",
+   "status": "up"
+  }
+ ],
+ "host": "crm.valentcrm.com"
+}
