@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valent CRM Durum</title>
+<meta name="description" content="Valent CRM hizmet durumu: panel, online randevu ve hasta portalı.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --fg: #1b1f27; --muted: #667085; --line: #e4e7ec;
+    --up: #12a150; --deg: #e0a100; --down: #d92d20; --none: #d0d5dd; --accent: #3b5de7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --card: #171b23; --fg: #e8ebf0; --muted: #98a2b3; --line: #2a303b; --none: #3a414d; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-left, 0px)) 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  .brand { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand span { color: var(--muted); font-weight: 500; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .banner { border-radius: 12px; padding: 18px 20px; font-weight: 600; font-size: 17px; color: #fff; margin-bottom: 20px; }
+  .banner.up { background: var(--up); } .banner.deg { background: var(--deg); } .banner.down { background: var(--down); } .banner.wait { background: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px; margin-bottom: 20px; }
+  .comp { padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .comp:last-child { border-bottom: 0; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .name { font-weight: 600; }
+  .state { font-size: 13px; font-weight: 600; }
+  .state.up { color: var(--up); } .state.degraded { color: var(--deg); } .state.down { color: var(--down); }
+  .bars { display: flex; gap: 2px; margin: 10px 0 6px; height: 30px; }
+  .bars i { flex: 1; border-radius: 2px; background: var(--none); min-width: 2px; }
+  .bars i.g { background: var(--up); } .bars i.y { background: var(--deg); } .bars i.r { background: var(--down); }
+  .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; text-wrap: balance; }
+  .inc { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .inc:last-child { border-bottom: 0; }
+  .empty { color: var(--muted); font-size: 14px; padding: 14px 0; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 28px; }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Valent CRM <span>· Hizmet durumu</span></div>
+    <div class="meta" id="checked">Yükleniyor…</div>
+  </header>
+
+  <div class="banner wait" id="banner" role="status">Durum okunuyor…</div>
+
+  <div class="card" id="components"></div>
+
+  <h2>Son 30 günün kesintileri</h2>
+  <div class="card" id="incidents"><div class="empty">Yükleniyor…</div></div>
+
+  <footer>
+    Yoklama 5 dakikada bir, Valent sunucusunun dışından (GitHub Actions) yapılır; GitHub zamanlayıcısı zaman zaman gecikebilir.
+    Çubuklar son 90 günü gösterir: yeşil tam çalışma, sarı kısmi kesinti, kırmızı uzun kesinti, gri veri yok.
+    <span id="cert"></span>
+  </footer>
+</div>
+<script>
+(function () {
+  'use strict';
+  // Sahip ve depo adresten çıkarılır: <sahip>.github.io/<depo>/
+  var sahip = location.hostname.split('.')[0];
+  var depo = location.pathname.split('/').filter(Boolean)[0] || 'valentcrm-status';
+  var kok = 'https://raw.githubusercontent.com/' + sahip + '/' + depo + '/main/data/';
+  var GUN = 90;
+
+  function al(ad) {
+    return fetch(kok + ad + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) { throw new Error(ad + ' ' + r.status); }
+      return r.json();
+    });
+  }
+  function el(etiket, sinif, metin) {
+    var e = document.createElement(etiket);
+    if (sinif) { e.className = sinif; }
+    if (metin !== undefined) { e.textContent = metin; }
+    return e;
+  }
+  function saat(iso) {
+    return new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  function sure(a, b) {
+    var dk = Math.max(1, Math.round((new Date(b || Date.now()) - new Date(a)) / 60000));
+    return dk < 60 ? dk + ' dk' : Math.floor(dk / 60) + ' sa ' + (dk % 60) + ' dk';
+  }
+  var DURUM = { up: 'Çalışıyor', degraded: 'Yavaş', down: 'Erişilemiyor' };
+
+  Promise.all([al('status.json'), al('days.json'), al('incidents.json')]).then(function (v) {
+    var st = v[0], gunler = v[1], olaylar = v[2];
+    var yas = (Date.now() - new Date(st.checked_at)) / 60000;
+    document.getElementById('checked').textContent = 'Son kontrol: ' + saat(st.checked_at);
+
+    var asagi = st.components.filter(function (c) { return c.status === 'down'; }).length;
+    var yavas = st.components.filter(function (c) { return c.status === 'degraded'; }).length;
+    var b = document.getElementById('banner');
+    if (yas > 45) {
+      b.className = 'banner wait';
+      b.textContent = 'Son kontrol ' + Math.round(yas) + ' dakika önce; yoklama gecikiyor. Aşağıdaki durum güncel olmayabilir.';
+    } else if (asagi) {
+      b.className = 'banner down';
+      b.textContent = asagi === st.components.length ? 'Valent CRM şu an erişilemiyor.' : 'Bazı hizmetlerde kesinti var.';
+    } else if (yavas) {
+      b.className = 'banner deg';
+      b.textContent = 'Hizmetler çalışıyor, bazıları yavaş yanıt veriyor.';
+    } else {
+      b.className = 'banner up';
+      b.textContent = 'Tüm hizmetler çalışıyor.';
+    }
+
+    var liste = document.getElementById('components');
+    liste.textContent = '';
+    var bugun = new Date();
+    st.components.forEach(function (c) {
+      var kutu = el('div', 'comp');
+      var satir = el('div', 'row');
+      satir.appendChild(el('div', 'name', c.name));
+      var ok = 0, top = 0;
+      var cubuk = el('div', 'bars');
+      for (var i = GUN - 1; i >= 0; i--) {
+        var d = new Date(bugun); d.setUTCDate(d.getUTCDate() - i);
+        var k = d.toISOString().slice(0, 10);
+        var g = (gunler[k] || {})[c.id];
+        var parca = el('i');
+        if (g && g[1] > 0) {
+          ok += g[0]; top += g[1];
+          var oran = g[0] / g[1];
+          parca.className = oran >= 0.999 ? 'g' : (oran >= 0.95 ? 'y' : 'r');
+          parca.title = k + ': %' + (oran * 100).toFixed(2);
+        } else {
+          parca.title = k + ': veri yok';
+        }
+        cubuk.appendChild(parca);
+      }
+      satir.appendChild(el('div', 'state ' + c.status, DURUM[c.status] || c.status));
+      kutu.appendChild(satir);
+      kutu.appendChild(cubuk);
+      var olcek = el('div', 'scale');
+      olcek.appendChild(el('span', '', GUN + ' gün önce'));
+      olcek.appendChild(el('span', '', top ? '%' + (ok / top * 100).toFixed(2) + ' çalışma' : ''));
+      olcek.appendChild(el('span', '', 'Bugün'));
+      kutu.appendChild(olcek);
+      liste.appendChild(kutu);
+    });
+
+    var sinir = Date.now() - 30 * 86400000;
+    var son = olaylar.filter(function (o) { return new Date(o.end || Date.now()).getTime() >= sinir; }).reverse();
+    var ik = document.getElementById('incidents');
+    ik.textContent = '';
+    if (!son.length) { ik.appendChild(el('div', 'empty', 'Son 30 günde kesinti kaydı yok.')); }
+    son.forEach(function (o) {
+      var s = el('div', 'inc');
+      s.appendChild(el('strong', '', o.name + ': '));
+      s.appendChild(document.createTextNode(o.end
+        ? saat(o.start) + ' – ' + saat(o.end) + ' (' + sure(o.start, o.end) + ')'
+        : saat(o.start) + ' itibarıyla sürüyor (' + sure(o.start) + ')'));
+      ik.appendChild(s);
+    });
+
+    if (typeof st.cert_days === 'number') {
+      document.getElementById('cert').textContent = 'TLS sertifikasının kalan süresi: ' + st.cert_days + ' gün.';
+    }
+  }).catch(function () {
+    var b = document.getElementById('banner');
+    b.className = 'banner wait';
+    b.textContent = 'Durum verisi okunamadı. Birkaç dakika sonra yenileyin.';
+  });
+})();
+</script>
+</body>
+</html>
