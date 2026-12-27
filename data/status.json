@@ -1,25 +1,25 @@
 {
  "cert_days": 83,
- "checked_at": "2026-12-27T09:02:41Z",
+ "checked_at": "2026-12-27T15:59:25Z",
  "components": [
   {
    "code": 200,
    "id": "panel",
-   "ms": 562,
+   "ms": 582,
    "name": "Panel girişi",
    "status": "up"
   },
   {
    "code": 200,
    "id": "randevu",
-   "ms": 573,
+   "ms": 681,
    "name": "Online randevu",
    "status": "up"
   },
   {
    "code": 200,
    "id": "portal",
-   "ms": 495,
+   "ms": 588,
    "name": "Hasta portalı",
    "status": "up"
   }
